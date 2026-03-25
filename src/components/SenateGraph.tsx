@@ -5,6 +5,7 @@ import * as d3 from "d3";
 import { SENATORS, GROUP_COLORS, CONNECTION_TYPES } from "@/data/senators";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { setHoveredNode } from "@/store/features/graphSlice";
+import type { Link, Node, Senator } from "@/types";
 
 // Stable deduped senator data (not passed to D3 directly)
 const seenIds = new Set<string>();
@@ -14,12 +15,13 @@ const SENATOR_DATA = SENATORS.filter((s) => {
   return true;
 });
 
-function buildLinks(nodes: any[], filterType: string) {
-  const links: any[] = [];
+function buildLinks(nodes: Node[], filterType: string): Link[] {
+  const links: Link[] = [];
   const added = new Set<string>();
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i], b = nodes[j];
+      const a = nodes[i];
+      const b = nodes[j];
       if ((filterType === "all" || filterType === "State") && a.state === b.state) {
         const key = `${a.id}|${b.id}|State`;
         if (!added.has(key)) { added.add(key); links.push({ source: a.id, target: b.id, type: "State", label: a.state }); }
@@ -32,7 +34,7 @@ function buildLinks(nodes: any[], filterType: string) {
         const key = `${a.id}|${b.id}|Religion`;
         if (!added.has(key)) { added.add(key); links.push({ source: a.id, target: b.id, type: "Religion", label: a.religion }); }
       }
-      const shared = a.connections.filter((c: string) => b.connections.includes(c));
+      const shared = a.connections.filter((c) => b.connections.includes(c));
       for (const conn of shared) {
         if (filterType !== "all" && filterType !== conn) continue;
         const key = `${a.id}|${b.id}|${conn}`;
@@ -49,9 +51,9 @@ export default function SenateGraph() {
   const initDone = useRef(false);
   const svgSel = useRef<d3.Selection<SVGSVGElement, unknown, null, undefined> | null>(null);
   const gSel = useRef<d3.Selection<SVGGElement, unknown, null, undefined> | null>(null);
-  const simRef = useRef<d3.Simulation<any, any> | null>(null);
+  const simRef = useRef<d3.Simulation<Node, Link> | null>(null);
   // Store the live D3 nodes so we can copy their positions on re-render
-  const liveNodesRef = useRef<any[]>([]);
+  const liveNodesRef = useRef<Node[]>([]);
 
   const dispatch = useAppDispatch();
   const filterType = useAppSelector((state) => state.graph.filterType);
@@ -74,7 +76,6 @@ export default function SenateGraph() {
       initDone.current = true;
     }
 
-    const svg = svgSel.current!;
     const g = gSel.current!;
     const width = containerRef.current.clientWidth;
     const height = containerRef.current.clientHeight;
@@ -84,7 +85,7 @@ export default function SenateGraph() {
     const prevById: Record<string, {x?: number, y?: number}> = {};
     liveNodesRef.current.forEach(n => { if (n.id) prevById[n.id] = { x: n.x, y: n.y }; });
 
-    const NODES = SENATOR_DATA.map((s) => {
+    const NODES: Node[] = (SENATOR_DATA as Senator[]).map((s) => {
       const prev = prevById[s.id];
       return { ...s, x: prev?.x, y: prev?.y };
     });
@@ -96,8 +97,8 @@ export default function SenateGraph() {
 
     const links = buildLinks(NODES, filterType);
 
-    const simulation = d3.forceSimulation(NODES)
-      .force("link", d3.forceLink(links).id((d: any) => d.id).distance((d: any) => {
+    const simulation = d3.forceSimulation<Node>(NODES)
+      .force("link", d3.forceLink<Node, Link>(links).id((d) => d.id).distance((d) => {
         if (d.type === "State") return 60;
         if (d.type === "Mormon") return 70;
         return 120;
@@ -113,11 +114,11 @@ export default function SenateGraph() {
       .data(links)
       .enter().append("line")
       .attr("class", "link")
-      .attr("stroke", (d: any) => (CONNECTION_TYPES[d.type] || { color: "#555" }).color)
-      .attr("stroke-width", (d: any) => (CONNECTION_TYPES[d.type] || { width: 1 }).width)
+      .attr("stroke", (d) => (CONNECTION_TYPES[d.type] || { color: "#555" }).color)
+      .attr("stroke-width", (d) => (CONNECTION_TYPES[d.type] || { width: 1 }).width)
       .attr("stroke-opacity", 0.55)
       .attr("stroke-linecap", "round")
-      .attr("stroke-dasharray", (d: any) => d.type === "Religion" ? "4,3" : null);
+      .attr("stroke-dasharray", (d) => (d.type === "Religion" ? "4,3" : null));
 
     // Nodes
     const nodeG = g.append("g").selectAll("g")
@@ -126,7 +127,7 @@ export default function SenateGraph() {
       .attr("class", "node")
       .style("cursor", "pointer")
       .call(
-        d3.drag<SVGGElement, any>()
+        d3.drag<SVGGElement, Node>()
           .on("start", (event, d) => { if (!event.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
           .on("drag", (event, d) => { d.fx = event.x; d.fy = event.y; })
           .on("end", (event, d) => { if (!event.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
@@ -136,17 +137,17 @@ export default function SenateGraph() {
       .on("mouseout", () => dispatch(setHoveredNode({ node: null, x: 0, y: 0 })));
 
     nodeG.append("circle")
-      .attr("r", (d: any) => {
-        const c = links.filter((l: any) => l.source === d.id || l.target === d.id).length;
+      .attr("r", (d) => {
+        const c = links.filter((l) => l.source === d.id || l.target === d.id).length;
         return Math.max(14, Math.min(28, 14 + c * 1.5));
       })
-      .attr("fill", (d: any) => GROUP_COLORS[d.group] || "#777")
-      .attr("stroke", (d: any) => d3.color(GROUP_COLORS[d.group] || "#777")?.brighter(1.2).toString() || "")
+      .attr("fill", (d) => GROUP_COLORS[d.group] || "#777")
+      .attr("stroke", (d) => d3.color(GROUP_COLORS[d.group] || "#777")?.brighter(1.2).toString() || "")
       .attr("stroke-width", 2)
       .style("filter", "drop-shadow(0 0 6px rgba(0,0,0,0.5))");
 
     nodeG.append("text")
-      .text((d: any) => d.id.split(" ").pop())
+      .text((d) => d.id.split(" ").pop() || d.id)
       .attr("dy", "0.35em")
       .attr("text-anchor", "middle")
       .style("font-size", "9px")
@@ -156,11 +157,11 @@ export default function SenateGraph() {
 
     simulation.on("tick", () => {
       linkSel
-        .attr("x1", (d: any) => d.source.x)
-        .attr("y1", (d: any) => d.source.y)
-        .attr("x2", (d: any) => d.target.x)
-        .attr("y2", (d: any) => d.target.y);
-      nodeG.attr("transform", (d: any) => `translate(${d.x},${d.y})`);
+        .attr("x1", (d) => (d.source as Node).x ?? 0)
+        .attr("y1", (d) => (d.source as Node).y ?? 0)
+        .attr("x2", (d) => (d.target as Node).x ?? 0)
+        .attr("y2", (d) => (d.target as Node).y ?? 0);
+      nodeG.attr("transform", (d) => `translate(${d.x ?? 0},${d.y ?? 0})`);
     });
 
   }, [filterType, dispatch]);

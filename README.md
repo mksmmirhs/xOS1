@@ -18,6 +18,26 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## FEC API (real 2026 candidates)
+
+The `/candidates-2026` page loads **real candidate data** from the OpenFEC API.
+
+`FEC_API_KEY` is optional.
+
+- If you set `FEC_API_KEY`, the app uses it (higher rate limits).
+- If you do not set it, the app falls back to OpenFEC’s public `DEMO_KEY` (may be rate-limited).
+
+To configure a key (recommended):
+
+1. Get an API key from the FEC (OpenFEC).
+2. Create `senate-map/.env.local` with:
+
+```bash
+FEC_API_KEY=YOUR_KEY_HERE
+```
+
+Then restart `npm run dev` (or restart the dev server).
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More
